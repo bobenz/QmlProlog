@@ -1,190 +1,669 @@
-# QmlProlog - SWI-Prolog QML Wrapper Plugin
+# QmlProlog - SWI-Prolog QML Plugin
 
-A Qt 6 QML plugin that integrates SWI-Prolog with QML applications, enabling declarative logic programming in QML.
+A Qt 6 QML plugin that integrates SWI-Prolog logic programming into QML applications, enabling reactive Prolog queries and dynamic knowledge base management.
 
 ## Features
 
-- **Multiple Engine Support**: Create multiple independent Prolog engine instances
-- **Reactive Property Binding**: Automatic QML properties for Prolog query variables
-- **Variable Binding Syntax**: Use `'$varName'` to denote output variables
-- **Async Query Support**: Non-blocking queries for responsive UIs
-- **Type Conversion**: Seamless conversion between Prolog terms, JSON, and QVariant
-- **Atom Distinction**: Explicit `{atom: "value"}` wrapper to differentiate from strings
+- 🔄 **Reactive Property Binding** - Prolog query results automatically update QML properties
+- ⚡ **Async Query Execution** - Non-blocking queries for responsive UIs
+- 🎯 **Multiple Engines** - Create independent Prolog engine instances
+- 📦 **Knowledge Base Management** - Load files, assert/retract facts dynamically
+- 🔀 **Two Query Modes** - Fetch all solutions at once or iterate incrementally
+- 🔧 **Type Conversion** - Seamless conversion between Prolog terms and QML types
+- 🏷️ **Atom Distinction** - Explicit `'#atom'` syntax to distinguish atoms from strings
 
 ## Requirements
 
-- Qt 6.2 or later
-- SWI-Prolog 9.x (system-wide installation)
-- CMake 3.21 or later
+- Qt 6.2 or higher
+- SWI-Prolog (tested with 9.2.9)
+- CMake 3.21 or higher
 - C++17 compiler
 
-## Building
+## Quick Start
+
+### Installation
 
 ```bash
+git clone <repository-url> QmlProlog
+cd QmlProlog
 mkdir build && cd build
-cmake -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/gcc_64 ..
-make -j4
+cmake -DCMAKE_PREFIX_PATH=/opt/Qt/6.10.0/gcc_64 ..
+make
 ```
 
-## Installation
+### Basic Usage
 
-```bash
-sudo make install
+```qml
+import QtQuick
+import QtQuick.Controls
+import Prolog 1.0
+
+ApplicationWindow {
+    visible: true
+    width: 400
+    height: 300
+
+    PrologEngine {
+        id: engine
+        Component.onCompleted: {
+            initialize()
+            consultString("likes(john, pizza). likes(mary, salad).")
+        }
+    }
+
+    PrologQuery {
+        id: query
+        engine: engine
+        name: "likes"
+        arguments: ['#john', '$food']
+
+        // Declare property for output variable
+        property var food
+
+        onFoodChanged: {
+            console.log("John likes:", food)
+        }
+    }
+
+    Button {
+        text: "Query"
+        onClicked: query.execute(true)
+    }
+
+    Text {
+        text: "John likes: " + (query.food || "?")
+    }
+}
 ```
 
-## QML API
+## Core Components
 
 ### PrologEngine
 
-Creates an independent Prolog engine instance:
+Central Prolog engine manager. Each instance is independent.
 
+**Properties:**
+- `initialized: bool` - Engine initialization status
+- `lastError: string` - Last error message
+
+**Methods:**
+- `initialize(): bool` - Initialize the engine
+- `shutdown()` - Shutdown the engine
+- `consult(filePath: string): bool` - Load a Prolog file
+- `consultString(code: string): bool` - Load Prolog code from string
+
+**Example:**
 ```qml
-import Prolog 1.0
-
 PrologEngine {
     id: engine
     Component.onCompleted: {
-        initialize()
-        consult("rules.pl")
+        if (initialize()) {
+            consult("rules.pl")
+        }
     }
 }
 ```
 
 ### PrologQuery
 
-Execute Prolog queries with reactive property bindings:
+Main query interface with reactive property bindings.
 
+**Properties:**
+- `engine: PrologEngine` - Associated engine instance
+- `name: string` - Predicate name
+- `arguments: list` - Query arguments (see Variable Binding below)
+- `result: variant` - JSON array of all solutions
+- `running: bool` - Query execution status
+- `hasMore: bool` - More solutions available (incremental mode)
+- `error: string` - Error message if query failed
+
+**Methods:**
+- `execute(fetchAll: bool)` - Execute query (async)
+  - `fetchAll=true`: Fetch all solutions at once
+  - `fetchAll=false`: Fetch one solution, call `next()` for more
+- `next()` - Fetch next solution (incremental mode)
+- `close()` - Close query and free resources
+
+**Signals:**
+- `complete(allFetched: bool)` - Query completed
+- `solutionFound()` - New solution found
+- `errorOccurred(error: string)` - Error occurred
+
+**Example - Fetch All:**
 ```qml
 PrologQuery {
-    id: query
+    id: allQuery
     engine: engine
     name: "member"
-    arguments: ['$result', [1, 2, 3, 4, 5]]
+    arguments: ['$item', [1, 2, 3]]
 
-    // 'result' property auto-created and reactive!
-    onResultChanged: {
-        console.log("Current result:", result)
+    property var item
+
+    onComplete: function(allFetched) {
+        console.log("All solutions:", JSON.stringify(result))
     }
-}
-
-Text {
-    text: "Result: " + query.result
 }
 
 Button {
-    text: "Next"
-    enabled: query.hasMore
-    onClicked: query.next()  // Updates query.result automatically
+    text: "Fetch All"
+    onClicked: allQuery.execute(true)
 }
 ```
 
-### Query with Atoms
-
+**Example - Incremental:**
 ```qml
 PrologQuery {
-    engine: engine
-    name: "likes"
-    arguments: ['#john', '$what']  // Use '#' prefix for atoms
-
-    onWhatChanged: {
-        // 'what' will be like '#pizza', '#pasta', etc.
-        console.log("John likes:", what.substring(1))  // Remove '#' to get atom name
-    }
-}
-```
-
-### Multiple Variables
-
-```qml
-PrologQuery {
+    id: incQuery
     engine: engine
     name: "person"
     arguments: ['$name', '$age']
 
-    // 'name' and 'age' properties auto-created
+    property var name
+    property var age
 }
 
-Column {
-    Text {
-        // name will be like '#alice', '#bob', etc.
-        text: "Name: " + (personQuery.name ? personQuery.name.substring(1) : "")
-    }
-    Text {
-        text: "Age: " + personQuery.age
-    }
-    Button {
-        text: "Next Person"
-        enabled: personQuery.hasMore
-        onClicked: personQuery.next()
-    }
+Button {
+    text: "First"
+    onClicked: incQuery.execute(false)
+}
+
+Button {
+    text: "Next"
+    enabled: incQuery.hasMore
+    onClicked: incQuery.next()
 }
 ```
 
 ### PrologKnowledgeBase
 
-Manage Prolog knowledge base:
+Dynamic knowledge base management.
 
+**Properties:**
+- `engine: PrologEngine` - Associated engine instance
+
+**Methods:**
+- `loadFile(path: string): bool` - Load Prolog file
+- `loadString(code: string): bool` - Load Prolog code
+- `assertFact(fact: string, module: string = ""): bool` - Add fact
+- `retractFact(fact: string, module: string = ""): bool` - Remove fact
+- `retractAll(functor: string, arity: int): bool` - Remove all matching facts
+- `listPredicates(module: string = ""): list` - List all predicates
+- `createModule(name: string): bool` - Create module
+
+**Signals:**
+- `errorOccurred(error: string)` - Error occurred
+- `fileLoaded(path: string)` - File loaded successfully
+
+**Example:**
 ```qml
 PrologKnowledgeBase {
     id: kb
     engine: engine
 
     Component.onCompleted: {
-        kb.loadFile("facts.pl")
-        kb.assertFact("likes(john, pizza)")
-        kb.retractFact("likes(mary, pasta)")
+        loadFile("facts.pl")
+        assertFact("likes(bob, coffee)")
     }
+}
+
+Button {
+    text: "Add Fact"
+    onClicked: kb.assertFact("person(alice, 30)")
+}
+
+Button {
+    text: "Remove All"
+    onClicked: kb.retractAll("person", 2)
+}
+```
+
+## Variable Binding Syntax
+
+### Output Variables: `'$variableName'`
+
+Use `'$'` prefix to denote output variables that will bind to QML properties.
+
+**IMPORTANT:** Property names must be **lowercase** in QML.
+
+```qml
+PrologQuery {
+    name: "member"
+    arguments: ['$x', [1, 2, 3]]  // $x is output variable
+
+    property var x  // Must declare property (lowercase!)
+
+    onXChanged: {
+        console.log("x =", x)
+    }
+}
+```
+
+### Multiple Output Variables
+
+```qml
+PrologQuery {
+    name: "person"
+    arguments: ['$name', '$age']
+
+    property var name
+    property var age
+
+    onNameChanged: console.log("Name:", name)
+    onAgeChanged: console.log("Age:", age)
+}
+```
+
+### Input Values
+
+Values without `'$'` prefix are input arguments:
+
+```qml
+PrologQuery {
+    name: "likes"
+    arguments: ['#john', '$what']  // john is input, what is output
+
+    property var what
 }
 ```
 
 ## Type Conversion
 
-| Prolog Type | QML → Prolog | Prolog → QML |
-|-------------|--------------|--------------|
-| Integer | Number | int64 |
-| Float | Number | double |
-| Atom | `'#value'` or `{atom: "value"}` | `'#value'` |
-| String | String (default) | QString |
-| List | Array | QVariantList |
-| Compound | - | QVariantMap |
-| Variable | `'$varName'` | Property |
+### QML → Prolog
 
-### Variable Binding Convention
+| QML Type | Syntax | Prolog Type |
+|----------|--------|-------------|
+| Number (int) | `42` | Integer: `42` |
+| Number (float) | `3.14` | Float: `3.14` |
+| String | `"hello"` | String: `"hello"` |
+| Atom | `'#atom'` or `{atom: "atom"}` | Atom: `atom` |
+| Array | `[1, 2, 3]` | List: `[1,2,3]` |
+| Variable | `'$varName'` | Variable: `_` |
 
-- Use `'$variableName'` in arguments to indicate output variables
-- Results are accessible as properties on the query object
-- Example: `arguments: ['$X', [1,2,3]]` creates a reactive `X` property
+### Prolog → QML
 
-### Atom vs String
+| Prolog Type | QML Type | Example |
+|-------------|----------|---------|
+| Integer | Number | `42` |
+| Float | Number | `3.14` |
+| String | String | `"hello"` |
+| Atom | String with `'#'` prefix | `'#john'` |
+| List | Array | `[1, 2, 3]` |
+| Compound | Object | `{_functor: "f", _args: [...]}` |
 
-**Primary Syntax** (recommended):
-- QML string `"hello"` → Prolog string `"hello"`
-- QML string `'#atom'` → Prolog atom `atom` (hash prefix)
-- Prolog atom `hello` → QML string `'#hello'` (hash prefix)
-- Prolog string `"hello"` → QML string `"hello"`
+### Atom Syntax
 
-**Alternative Syntax** (still supported for compatibility):
-- QML object `{atom: "value"}` → Prolog atom `value`
+Two equivalent syntaxes for atoms:
 
-**Why use `'#'` prefix?**
-- More concise than `{atom: "value"}`
-- Consistent with the `'$'` prefix for variables
-- Easy to parse and understand in QML code
+```qml
+// Recommended: # prefix
+arguments: ['#john', '#pizza']
 
-## Current Status
+// Alternative: object notation
+arguments: [{atom: "john"}, {atom: "pizza"}]
+```
 
-**Phase 1 Complete** ✅
-- Directory structure created
-- CMake build system with FindSWIPL module
-- QmlPrologEngine with multi-instance support
-- QmlPrologTypeConverter (basic Prolog↔QVariant conversion)
-- Stub implementations for Query, KnowledgeBase, and AsyncWorker
+Both represent Prolog atoms, not strings. Atoms are returned with `'#'` prefix: `'#john'`, `'#pizza'`.
 
-**Next Steps** (Phase 2):
-- Implement synchronous query execution
-- Add `$variable` argument parsing
-- Implement dynamic property creation
-- Create basic QML example
+## Examples
+
+### Example 1: Simple Member Query
+
+```qml
+PrologEngine {
+    id: engine
+    Component.onCompleted: {
+        initialize()
+        consultString("member(X, [H|_]) :- X = H. member(X, [_|T]) :- member(X, T).")
+    }
+}
+
+PrologQuery {
+    id: query
+    engine: engine
+    name: "member"
+    arguments: ['$x', [10, 20, 30]]
+
+    property var x
+
+    onComplete: {
+        console.log("Results:", JSON.stringify(result))
+        // Output: [{"x":10}, {"x":20}, {"x":30}]
+    }
+}
+
+Button {
+    text: "Find All Members"
+    onClicked: query.execute(true)
+}
+```
+
+### Example 2: Dynamic Facts
+
+```qml
+PrologEngine {
+    id: engine
+    Component.onCompleted: initialize()
+}
+
+PrologKnowledgeBase {
+    id: kb
+    engine: engine
+}
+
+TextField {
+    id: nameInput
+    placeholderText: "Person name"
+}
+
+TextField {
+    id: ageInput
+    placeholderText: "Age"
+}
+
+Button {
+    text: "Add Person"
+    onClicked: {
+        var fact = "person(" + nameInput.text + ", " + ageInput.text + ")"
+        kb.assertFact(fact)
+    }
+}
+
+PrologQuery {
+    id: personQuery
+    engine: engine
+    name: "person"
+    arguments: ['$name', '$age']
+
+    property var name
+    property var age
+}
+
+Button {
+    text: "List People"
+    onClicked: personQuery.execute(true)
+}
+
+ListView {
+    model: {
+        try {
+            var results = JSON.parse(JSON.stringify(personQuery.result))
+            return results
+        } catch (e) {
+            return []
+        }
+    }
+
+    delegate: Text {
+        text: modelData.name + " (" + modelData.age + ")"
+    }
+}
+```
+
+### Example 3: Incremental Search
+
+```qml
+PrologEngine {
+    id: engine
+    Component.onCompleted: {
+        initialize()
+        consultString(`
+            color(red).
+            color(green).
+            color(blue).
+            color(yellow).
+        `)
+    }
+}
+
+PrologQuery {
+    id: colorQuery
+    engine: engine
+    name: "color"
+    arguments: ['$c']
+
+    property var c
+
+    onCChanged: {
+        // Remove '#' prefix to get atom name
+        colorList.append({color: c.substring(1)})
+    }
+}
+
+ListModel {
+    id: colorList
+}
+
+Column {
+    Button {
+        text: "Start"
+        onClicked: {
+            colorList.clear()
+            colorQuery.execute(false)
+        }
+    }
+
+    Button {
+        text: "Next"
+        enabled: colorQuery.hasMore
+        onClicked: colorQuery.next()
+    }
+
+    ListView {
+        model: colorList
+        delegate: Text { text: color }
+    }
+}
+```
+
+## Multiple Engines
+
+Create independent Prolog contexts:
+
+```qml
+// Engine for main logic
+PrologEngine {
+    id: mainEngine
+    Component.onCompleted: {
+        initialize()
+        consult("main_rules.pl")
+    }
+}
+
+// Engine for background processing
+PrologEngine {
+    id: bgEngine
+    Component.onCompleted: {
+        initialize()
+        consult("background_rules.pl")
+    }
+}
+
+PrologQuery {
+    engine: mainEngine  // Uses main engine
+    name: "compute"
+    arguments: ['$result', someInput]
+}
+
+PrologQuery {
+    engine: bgEngine  // Uses background engine
+    name: "analyze"
+    arguments: ['$data', otherInput]
+}
+```
+
+## Common Patterns
+
+### Pattern 1: Reactive Data Binding
+
+```qml
+PrologQuery {
+    id: priceQuery
+    engine: engine
+    name: "price"
+    arguments: [selectedProduct, '$cost']
+
+    property var cost
+}
+
+Text {
+    // Automatically updates when cost changes
+    text: "Price: $" + (priceQuery.cost || "0")
+}
+```
+
+### Pattern 2: Result Accumulation
+
+```qml
+PrologQuery {
+    id: allResults
+    engine: engine
+    name: "solution"
+    arguments: ['$x']
+
+    property var x
+
+    onComplete: {
+        // Access all solutions as JSON array
+        var results = JSON.parse(JSON.stringify(result))
+        for (var i = 0; i < results.length; i++) {
+            console.log("Solution", i, ":", results[i].x)
+        }
+    }
+}
+```
+
+### Pattern 3: Conditional Queries
+
+```qml
+Button {
+    text: "Search"
+    onClicked: {
+        searchQuery.arguments = ['$name', filterInput.text]
+        searchQuery.execute(true)
+    }
+}
+```
+
+## Error Handling
+
+```qml
+PrologQuery {
+    id: query
+    engine: engine
+    name: "risky_predicate"
+    arguments: ['$result']
+
+    property var result
+
+    onErrorOccurred: function(error) {
+        console.error("Query failed:", error)
+        errorDialog.text = error
+        errorDialog.open()
+    }
+}
+
+Dialog {
+    id: errorDialog
+    property string text
+    title: "Prolog Error"
+    Label { text: errorDialog.text }
+}
+```
+
+## Building Examples
+
+```bash
+cd build
+make basic_query_example
+./examples/basic_query/basic_query_example
+```
+
+## Architecture Notes
+
+### Event Loop Execution
+
+Queries execute asynchronously using `QTimer::singleShot(0)` for non-blocking behavior. This provides UI responsiveness without the complexity of true worker threads.
+
+### Property Updates
+
+The QMetaProperty system is used to update QML-declared properties dynamically. Only properties explicitly declared in QML (matching variable names) will be updated.
+
+### Result Accumulation
+
+The `result` property accumulates ALL solutions as a JSON array, while individual properties only hold the last value. Use `result` when you need access to all solutions.
+
+## Testing
+
+Run the test suite:
+
+```bash
+cd build
+ctest
+```
+
+Individual tests:
+
+```bash
+./tests/unit/test_basic          # Basic type conversion tests
+./tests/unit/test_query          # Query execution tests
+./tests/unit/test_knowledgebase  # KB management tests
+```
+
+## Troubleshooting
+
+### "Engine not initialized"
+Ensure you call `initialize()` on the PrologEngine before using it:
+```qml
+Component.onCompleted: engine.initialize()
+```
+
+### "Property names cannot begin with an upper case letter"
+QML requires lowercase property names. Use `property var x`, not `property var X`.
+
+### Properties not updating
+Make sure:
+1. Property is declared in QML with matching name (without `$`)
+2. Variable in arguments has `$` prefix
+3. Property name is lowercase
+
+### "No engine set"
+Set the `engine` property on PrologQuery/PrologKnowledgeBase:
+```qml
+PrologQuery {
+    engine: engine  // Don't forget!
+    name: "member"
+    arguments: ['$x', [1,2,3]]
+}
+```
+
+## Implementation Status
+
+### ✅ Phase 1: Foundation Setup - **COMPLETE**
+- CMake build system with FindSWIPL.cmake module
+- PrologEngine with multi-instance support
+- TypeConverter with bidirectional conversion and `'#atom'` syntax
+- Comprehensive C++ test suite (all tests passing)
+
+### ✅ Phase 2: Core Query Functionality - **COMPLETE**
+- Async query execution with event loop
+- QMetaProperty-based property updates
+- Two execution modes (fetchAll vs incremental)
+- Result accumulation in JSON format
+- QML example application
+
+### ✅ Phase 3: Knowledge Base Management - **COMPLETE**
+- assertFact() and retractFact() with module support
+- retractAll() with arity-based term construction
+- listPredicates() using current_predicate/1
+- createModule() for module creation
+- Comprehensive test suite
+
+### 🔮 Future Enhancements
+- True worker thread support for CPU-intensive queries
+- Query cancellation support
+- Progress reporting for long-running queries
+- Additional examples (complex data, async queries)
+- Enhanced documentation with more patterns
 
 ## Project Structure
 
@@ -199,13 +678,29 @@ QmlProlog/
 │   ├── qmlprologtypeconverter.h
 │   └── qmlprologasyncworker.h
 ├── src/                           # Implementation files
+│   ├── qmlprologengine.cpp
+│   ├── qmlprologquery.cpp
+│   ├── qmlprologknowledgebase.cpp
+│   ├── qmlprologtypeconverter.cpp
+│   └── qmlprologasyncworker.cpp
+├── tests/unit/                    # Unit tests
+│   ├── test_basic.cpp
+│   ├── test_query.cpp
+│   └── test_knowledgebase.cpp
 └── examples/                      # Example applications
+    └── basic_query/               # Basic query example
 ```
 
 ## License
 
-TBD
+[Your license here]
 
 ## Contributing
 
-TBD
+Contributions are welcome! Please follow standard Qt/C++ coding conventions and ensure all tests pass before submitting PRs.
+
+## Credits
+
+Built with:
+- [SWI-Prolog](https://www.swi-prolog.org/) - Logic programming engine
+- [Qt Framework](https://www.qt.io/) - Cross-platform application framework
