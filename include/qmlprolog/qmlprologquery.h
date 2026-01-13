@@ -33,8 +33,7 @@ class PrologQuery : public QObject
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
     Q_PROPERTY(QString module READ module WRITE setModule NOTIFY moduleChanged)
     Q_PROPERTY(QVariantList arguments READ arguments WRITE setArguments NOTIFY argumentsChanged)
-    Q_PROPERTY(QVariant one READ one NOTIFY resultsChanged)
-    Q_PROPERTY(QVariantList all READ all NOTIFY resultsChanged)
+    Q_PROPERTY(QVariant result READ result NOTIFY resultsChanged)
     Q_PROPERTY(bool running READ isRunning NOTIFY runningChanged)
     Q_PROPERTY(bool hasMore READ hasMore NOTIFY hasMoreChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorOccurred)
@@ -55,18 +54,16 @@ public:
     QVariantList arguments() const { return m_arguments; }
     void setArguments(const QVariantList& args);
 
-    QVariant one() const { return m_oneResult; }
-    QVariantList all() const { return m_allResults; }
+    QVariant result() const;
 
     bool isRunning() const { return m_running; }
     bool hasMore() const { return m_hasMore; }
     QString error() const { return m_error; }
 
 public slots:
-    bool execute();
-    QVariant next();
+    void execute(bool fetchAll);
+    void next();
     void close();
-    void executeAsync();
 
 signals:
     void engineChanged();
@@ -77,19 +74,33 @@ signals:
     void runningChanged();
     void hasMoreChanged();
     void errorOccurred(const QString& error);
-    void finished();
-    void solutionFound(const QVariant& solution);
+    void complete(bool allFetched);
+    void solutionFound();
 
 private:
+    class QueryWorker;  // Forward declaration
+
+    void parseVariables();
+    void updateQmlProperties(const QVariantMap& solution);
+    void setError(const QString& error);
+    void clearResults();
+    void onWorkerSolutionFound(const QVariantMap& solution);
+    void onWorkerComplete(bool allFetched);
+
     PrologEngine* m_engine;
     QString m_name;
     QString m_module;
     QVariantList m_arguments;
-    QVariantList m_allResults;
-    QVariant m_oneResult;
+    QVariantList m_allResults;  // Accumulates all solutions
     bool m_running;
     bool m_hasMore;
     QString m_error;
+    bool m_fetchAll;
+
+    // Query execution state
+    QStringList m_variableNames;  // Names of $variables in arguments
+    QList<int> m_variableIndices;  // Indices of variables in arguments
+    QueryWorker* m_worker;  // Worker thread
 };
 
 } // namespace QmlProlog

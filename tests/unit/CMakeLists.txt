@@ -22,3 +22,30 @@ target_sources(test_basic PRIVATE
 )
 
 add_test(NAME test_basic COMMAND test_basic)
+
+# Query test
+add_executable(test_query test_query.cpp)
+
+target_link_libraries(test_query
+    PRIVATE
+        Qt6::Core
+        Qt6::Qml
+        ${SWIPL_LIBRARIES}
+)
+
+target_include_directories(test_query
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${SWIPL_INCLUDE_DIRS}
+)
+
+# Link against the plugin source files directly
+target_sources(test_query PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/qmlprologengine.cpp
+    ${CMAKE_SOURCE_DIR}/src/qmlprologquery.cpp
+    ${CMAKE_SOURCE_DIR}/src/qmlprologtypeconverter.cpp
+    ${CMAKE_SOURCE_DIR}/include/qmlprolog/qmlprologengine.h
+    ${CMAKE_SOURCE_DIR}/include/qmlprolog/qmlprologquery.h
+)
+
+add_test(NAME test_query COMMAND test_query)
