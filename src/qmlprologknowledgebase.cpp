@@ -22,12 +22,13 @@ void PrologKnowledgeBase::setEngine(PrologEngine* engine)
 
 bool PrologKnowledgeBase::loadFile(const QString& filePath)
 {
-    if (!m_engine) {
-        emit errorOccurred("No engine set");
+    PrologEngine* engine = m_engine ? m_engine : PrologEngine::defaultEngine();
+    if (!engine) {
+        emit errorOccurred("No engine set and no default engine available");
         return false;
     }
 
-    bool success = m_engine->consult(filePath);
+    bool success = engine->consult(filePath);
     if (success) {
         emit fileLoaded(filePath);
     }
@@ -36,16 +37,18 @@ bool PrologKnowledgeBase::loadFile(const QString& filePath)
 
 bool PrologKnowledgeBase::loadString(const QString& prologCode)
 {
-    if (!m_engine) {
-        emit errorOccurred("No engine set");
+    PrologEngine* engine = m_engine ? m_engine : PrologEngine::defaultEngine();
+    if (!engine) {
+        emit errorOccurred("No engine set and no default engine available");
         return false;
     }
-    return m_engine->consultString(prologCode);
+    return engine->consultString(prologCode);
 }
 
 bool PrologKnowledgeBase::assertFact(const QString& fact, const QString& module)
 {
-    if (!m_engine || !m_engine->isInitialized()) {
+    PrologEngine* engine = m_engine ? m_engine : PrologEngine::defaultEngine();
+    if (!engine || !engine->isInitialized()) {
         emit errorOccurred("Engine not initialized");
         return false;
     }
@@ -79,7 +82,8 @@ bool PrologKnowledgeBase::assertFact(const QString& fact, const QString& module)
 
 bool PrologKnowledgeBase::retractFact(const QString& fact, const QString& module)
 {
-    if (!m_engine || !m_engine->isInitialized()) {
+    PrologEngine* engine = m_engine ? m_engine : PrologEngine::defaultEngine();
+    if (!engine || !engine->isInitialized()) {
         emit errorOccurred("Engine not initialized");
         return false;
     }
@@ -113,7 +117,8 @@ bool PrologKnowledgeBase::retractFact(const QString& fact, const QString& module
 
 bool PrologKnowledgeBase::retractAll(const QString& functor, int arity)
 {
-    if (!m_engine || !m_engine->isInitialized()) {
+    PrologEngine* engine = m_engine ? m_engine : PrologEngine::defaultEngine();
+    if (!engine || !engine->isInitialized()) {
         emit errorOccurred("Engine not initialized");
         return false;
     }
@@ -153,7 +158,8 @@ bool PrologKnowledgeBase::retractAll(const QString& functor, int arity)
 
 QStringList PrologKnowledgeBase::listPredicates(const QString& module)
 {
-    if (!m_engine || !m_engine->isInitialized()) {
+    PrologEngine* engine = m_engine ? m_engine : PrologEngine::defaultEngine();
+    if (!engine || !engine->isInitialized()) {
         emit errorOccurred("Engine not initialized");
         return QStringList();
     }
@@ -188,7 +194,8 @@ QStringList PrologKnowledgeBase::listPredicates(const QString& module)
 
 bool PrologKnowledgeBase::createModule(const QString& moduleName)
 {
-    if (!m_engine || !m_engine->isInitialized()) {
+    PrologEngine* engine = m_engine ? m_engine : PrologEngine::defaultEngine();
+    if (!engine || !engine->isInitialized()) {
         emit errorOccurred("Engine not initialized");
         return false;
     }

@@ -46,6 +46,9 @@ public:
     PL_engine_t engineHandle() const { return m_engine; }
     QMutex* engineMutex() { return &m_mutex; }
 
+    // Get the default (first) engine instance
+    static PrologEngine* defaultEngine();
+
 public slots:
     bool initialize(const QStringList& args = QStringList());
     void shutdown();
@@ -66,6 +69,7 @@ private:
 
     static bool s_mainEngineInitialized;
     static QMutex s_globalMutex;
+    static PrologEngine* s_firstEngine;
 };
 
 } // namespace QmlProlog

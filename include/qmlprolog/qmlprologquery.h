@@ -6,6 +6,7 @@
 #include <QVariant>
 #include <QVariantList>
 #include <QQmlEngine>
+#include <QAtomicInt>
 
 namespace QmlProlog {
 
@@ -37,6 +38,7 @@ class PrologQuery : public QObject
     Q_PROPERTY(bool running READ isRunning NOTIFY runningChanged)
     Q_PROPERTY(bool hasMore READ hasMore NOTIFY hasMoreChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorOccurred)
+    Q_PROPERTY(bool notifyAll READ notifyAll WRITE setNotifyAll NOTIFY notifyAllChanged)
 
 public:
     explicit PrologQuery(QObject* parent = nullptr);
@@ -60,9 +62,13 @@ public:
     bool hasMore() const { return m_hasMore; }
     QString error() const { return m_error; }
 
+    bool notifyAll() const { return m_notifyAll; }
+    void setNotifyAll(bool notifyAll);
+
 public slots:
     void execute(bool fetchAll);
     void next();
+    void cancel();
     void close();
 
 signals:
@@ -76,6 +82,7 @@ signals:
     void errorOccurred(const QString& error);
     void complete(bool allFetched);
     void solutionFound();
+    void notifyAllChanged();
 
 private:
     class QueryWorker;  // Forward declaration
@@ -96,11 +103,13 @@ private:
     bool m_hasMore;
     QString m_error;
     bool m_fetchAll;
+    bool m_notifyAll;  // Emit complete(false) for each solution when true
 
     // Query execution state
     QStringList m_variableNames;  // Names of $variables in arguments
     QList<int> m_variableIndices;  // Indices of variables in arguments
     QueryWorker* m_worker;  // Worker thread
+    QAtomicInt m_cancelled;  // Cancellation flag
 };
 
 } // namespace QmlProlog

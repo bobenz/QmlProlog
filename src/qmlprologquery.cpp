@@ -139,7 +139,9 @@ PrologQuery::PrologQuery(QObject* parent)
     , m_running(false)
     , m_hasMore(false)
     , m_fetchAll(false)
+    , m_notifyAll(false)
     , m_worker(nullptr)
+    , m_cancelled(0)
 {
 }
 
@@ -193,6 +195,14 @@ QVariant PrologQuery::result() const
     return QVariant::fromValue(jsonArray);
 }
 
+void PrologQuery::setNotifyAll(bool notifyAll)
+{
+    if (m_notifyAll != notifyAll) {
+        m_notifyAll = notifyAll;
+        emit notifyAllChanged();
+    }
+}
+
 void PrologQuery::execute(bool fetchAll)
 {
     if (m_running) {
@@ -200,7 +210,15 @@ void PrologQuery::execute(bool fetchAll)
         return;
     }
 
-    if (!m_engine || !m_engine->isInitialized()) {
+    // Use default engine if not set
+    PrologEngine* engine = m_engine ? m_engine : PrologEngine::defaultEngine();
+
+    if (!engine) {
+        setError("No engine set and no default engine available");
+        return;
+    }
+
+    if (!engine->isInitialized()) {
         setError("Engine not initialized");
         return;
     }
@@ -212,6 +230,7 @@ void PrologQuery::execute(bool fetchAll)
 
     m_fetchAll = fetchAll;
     m_running = true;
+    m_cancelled.storeRelaxed(0);  // Reset cancellation flag
     emit runningChanged();
 
     // Clear previous results if starting fresh
@@ -248,6 +267,11 @@ void PrologQuery::execute(bool fetchAll)
             // Execute
             int solutionCount = 0;
             while (query.next_solution()) {
+                // Check for cancellation
+                if (m_cancelled.loadRelaxed()) {
+                    break;
+                }
+
                 // Extract variable values
                 QVariantMap solution;
                 for (int i = 0; i < m_variableNames.size(); ++i) {
@@ -301,6 +325,22 @@ void PrologQuery::next()
 
     // Execute one more solution
     execute(false);
+}
+
+void PrologQuery::cancel()
+{
+    if (!m_running) {
+        return;
+    }
+
+    // Set cancellation flag
+    m_cancelled.storeRelaxed(1);
+
+    // Stop the worker
+    close();
+
+    // Emit completion signal
+    emit complete(true);
 }
 
 void PrologQuery::close()
@@ -385,6 +425,11 @@ void PrologQuery::onWorkerSolutionFound(const QVariantMap& solution)
     m_allResults.append(solution);
     emit resultsChanged();
     emit solutionFound();
+
+    // If notifyAll is enabled and we're in fetchAll mode, emit progress
+    if (m_notifyAll && m_fetchAll) {
+        emit complete(false);  // false indicates more solutions expected
+    }
 }
 
 void PrologQuery::onWorkerComplete(bool allFetched)

@@ -8,6 +8,7 @@ namespace QmlProlog {
 // Static members
 bool PrologEngine::s_mainEngineInitialized = false;
 QMutex PrologEngine::s_globalMutex;
+PrologEngine* PrologEngine::s_firstEngine = nullptr;
 
 PrologEngine::PrologEngine(QObject* parent)
     : QObject(parent)
@@ -72,6 +73,12 @@ bool PrologEngine::initialize(const QStringList& args)
         }
 
         m_initialized = true;
+
+        // Register as first engine if not set
+        if (!s_firstEngine) {
+            s_firstEngine = this;
+        }
+
         emit initializedChanged();
         qDebug() << "Prolog engine initialized successfully";
         return true;
@@ -96,6 +103,13 @@ void PrologEngine::shutdown()
     }
 
     try {
+        // Unregister if this is the first engine
+        QMutexLocker globalLocker(&s_globalMutex);
+        if (s_firstEngine == this) {
+            s_firstEngine = nullptr;
+        }
+        globalLocker.unlock();
+
         // Don't destroy the main engine, only secondary engines
         if (m_engine && m_engine != PL_ENGINE_MAIN) {
             PL_destroy_engine(m_engine);
@@ -171,6 +185,12 @@ void PrologEngine::setError(const QString& error)
     m_lastError = error;
     emit errorOccurred(error);
     qWarning() << "Prolog engine error:" << error;
+}
+
+PrologEngine* PrologEngine::defaultEngine()
+{
+    QMutexLocker locker(&s_globalMutex);
+    return s_firstEngine;
 }
 
 } // namespace QmlProlog

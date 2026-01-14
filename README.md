@@ -109,19 +109,21 @@ PrologEngine {
 Main query interface with reactive property bindings.
 
 **Properties:**
-- `engine: PrologEngine` - Associated engine instance
+- `engine: PrologEngine` - Associated engine instance (defaults to first initialized engine if not set)
 - `name: string` - Predicate name
 - `arguments: list` - Query arguments (see Variable Binding below)
 - `result: variant` - JSON array of all solutions
 - `running: bool` - Query execution status
 - `hasMore: bool` - More solutions available (incremental mode)
 - `error: string` - Error message if query failed
+- `notifyAll: bool` - When true, emit `complete(false)` after each solution in fetchAll mode (for progress tracking)
 
 **Methods:**
 - `execute(fetchAll: bool)` - Execute query (async)
   - `fetchAll=true`: Fetch all solutions at once
   - `fetchAll=false`: Fetch one solution, call `next()` for more
 - `next()` - Fetch next solution (incremental mode)
+- `cancel()` - Cancel query execution immediately
 - `close()` - Close query and free resources
 
 **Signals:**
@@ -179,7 +181,7 @@ Button {
 Dynamic knowledge base management.
 
 **Properties:**
-- `engine: PrologEngine` - Associated engine instance
+- `engine: PrologEngine` - Associated engine instance (defaults to first initialized engine if not set)
 
 **Methods:**
 - `loadFile(path: string): bool` - Load Prolog file
@@ -544,6 +546,102 @@ Button {
 }
 ```
 
+### Pattern 4: Progress Tracking
+
+```qml
+PrologQuery {
+    id: progressQuery
+    engine: engine
+    name: "large_dataset"
+    arguments: ['$item']
+    notifyAll: true  // Enable progress notifications
+
+    property var item
+    property int solutionCount: 0
+
+    onSolutionFound: {
+        solutionCount++
+    }
+
+    onComplete: function(allFetched) {
+        if (allFetched) {
+            console.log("Completed! Found", solutionCount, "solutions")
+        } else {
+            // Progress update
+            progressBar.value = solutionCount
+        }
+    }
+}
+
+Button {
+    text: "Process Large Dataset"
+    onClicked: {
+        progressQuery.solutionCount = 0
+        progressQuery.execute(true)
+    }
+}
+
+ProgressBar {
+    id: progressBar
+    from: 0
+    to: 1000
+}
+```
+
+### Pattern 5: Cancellation
+
+```qml
+PrologQuery {
+    id: longQuery
+    engine: engine
+    name: "expensive_computation"
+    arguments: ['$result']
+
+    property var result
+}
+
+Row {
+    Button {
+        text: "Start"
+        enabled: !longQuery.running
+        onClicked: longQuery.execute(true)
+    }
+
+    Button {
+        text: "Cancel"
+        enabled: longQuery.running
+        onClicked: longQuery.cancel()
+    }
+}
+```
+
+### Pattern 6: Default Engine (Simplified Setup)
+
+```qml
+// When you only have one engine, no need to set it explicitly
+PrologEngine {
+    id: engine
+    Component.onCompleted: {
+        initialize()
+        consultString("likes(john, pizza).")
+    }
+}
+
+PrologQuery {
+    // No need to set engine property - uses default automatically
+    name: "likes"
+    arguments: ['#john', '$food']
+    property var food
+}
+
+PrologKnowledgeBase {
+    // Also uses default engine automatically
+    Component.onCompleted: {
+        assertFact("person(alice, 30)")
+    }
+}
+```
+
 ## Error Handling
 
 ```qml
@@ -658,12 +756,17 @@ PrologQuery {
 - createModule() for module creation
 - Comprehensive test suite
 
+### ✅ Phase 4: Usability Enhancements - **COMPLETE**
+- Default engine support (automatic engine selection for single-engine apps)
+- Query cancellation with cancel() method
+- Progress tracking with notifyAll property
+- Enhanced documentation with new usage patterns
+
 ### 🔮 Future Enhancements
 - True worker thread support for CPU-intensive queries
-- Query cancellation support
-- Progress reporting for long-running queries
+- Read-only property enforcement for output variables
 - Additional examples (complex data, async queries)
-- Enhanced documentation with more patterns
+- Enhanced error messages and debugging support
 
 ## Project Structure
 
